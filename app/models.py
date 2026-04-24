@@ -32,9 +32,12 @@ class User(db.Model):
     phone = db.Column(db.String(20))
     birth_date = db.Column(db.Date)
     address = db.Column(db.String(200))
+    vaccine_contraindication = db.Column(db.Boolean, default=False)
+    contraindication_reason = db.Column(db.String(200))
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     
     temperature_reports = db.relationship('TemperatureReport', backref='user', lazy='dynamic')
+    nucleic_acid_tests = db.relationship('NucleicAcidTest', backref='user', lazy='dynamic')
     vaccine_appointments = db.relationship('VaccineAppointment', backref='user', lazy='dynamic')
     vaccination_records = db.relationship('VaccinationRecord', backref='user', lazy='dynamic')
     health_code = db.relationship('HealthCode', backref='user', uselist=False)
@@ -56,6 +59,16 @@ class TemperatureReport(db.Model):
     symptoms = db.Column(db.Text)
     is_abnormal = db.Column(db.Boolean, default=False)
     alert_sent = db.Column(db.Boolean, default=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+class NucleicAcidTest(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'))
+    test_date = db.Column(db.DateTime, default=datetime.utcnow)
+    result = db.Column(db.String(20), nullable=False)
+    test_organization = db.Column(db.String(200))
+    sample_type = db.Column(db.String(50))
+    certificate_number = db.Column(db.String(100))
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
 class RiskArea(db.Model):

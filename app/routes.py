@@ -264,6 +264,108 @@ def healthcode_statistics():
     stats = HealthCodeService.get_statistics()
     return jsonify(stats)
 
+@main.route('/api/healthcode/admin/batch-update', methods=['POST'])
+def admin_batch_update_healthcodes():
+    stats = HealthCodeService.batch_update_all_users()
+    return jsonify({
+        'message': '批量更新完成',
+        'statistics': stats
+    })
+
+@main.route('/api/healthcode/admin/refresh-expired', methods=['POST'])
+def admin_refresh_expired():
+    batch_size = request.args.get('batch_size', 100, type=int)
+    refreshed_count = HealthCodeService.refresh_expired_codes(batch_size=batch_size)
+    return jsonify({
+        'message': f'已刷新 {refreshed_count} 个过期健康码',
+        'refreshed_count': refreshed_count
+    })
+
+@main.route('/api/nucleic-acid-test', methods=['POST'])
+def add_nucleic_acid_test():
+    data = request.get_json()
+    required_fields = ['user_id', 'result']
+    if not all(field in data for field in required_fields):
+        return jsonify({'error': '缺少必要字段(user_id, result)'}), 400
+    
+    test_date = None
+    if data.get('test_date'):
+        try:
+            test_date = datetime.fromisoformat(data['test_date'])
+        except ValueError:
+            return jsonify({'error': 'test_date 格式错误，应使用 ISO 格式'}), 400
+    
+    test = HealthCodeService.add_nucleic_acid_test(
+        user_id=data['user_id'],
+        result=data['result'],
+        test_date=test_date,
+        test_organization=data.get('test_organization'),
+        sample_type=data.get('sample_type'),
+        certificate_number=data.get('certificate_number')
+    )
+    
+    return jsonify({
+        'message': '核酸检测记录添加成功，健康码已自动更新',
+        'test_id': test.id,
+        'result': test.result,
+        'test_date': test.test_date.isoformat()
+    }), 201
+
+@main.route('/api/nucleic-acid-test/user/<int:user_id>')
+def get_user_nucleic_acid_tests(user_id):
+    from app.models import NucleicAcidTest
+    tests = NucleicAcidTest.query.filter_by(
+        user_id=user_id
+    ).order_by(NucleicAcidTest.test_date.desc()).all()
+    
+    result = []
+    for test in tests:
+        result.append({
+            'id': test.id,
+            'result': test.result,
+            'test_date': test.test_date.isoformat(),
+            'test_organization': test.test_organization,
+            'sample_type': test.sample_type,
+            'certificate_number': test.certificate_number
+        })
+    return jsonify(result)
+
+@main.route('/api/user/<int:user_id>/vaccine-contraindication', methods=['GET'])
+def get_vaccine_contraindication(user_id):
+    from app.models import User
+    user = User.query.get(user_id)
+    if not user:
+        return jsonify({'error': '用户不存在'}), 404
+    
+    return jsonify({
+        'user_id': user.id,
+        'user_name': user.name,
+        'vaccine_contraindication': user.vaccine_contraindication,
+        'contraindication_reason': user.contraindication_reason
+    })
+
+@main.route('/api/user/<int:user_id>/vaccine-contraindication', methods=['POST'])
+def update_vaccine_contraindication(user_id):
+    data = request.get_json()
+    if 'has_contraindication' not in data:
+        return jsonify({'error': '缺少必要字段: has_contraindication'}), 400
+    
+    user = HealthCodeService.update_vaccine_contraindication(
+        user_id=user_id,
+        has_contraindication=data['has_contraindication'],
+        reason=data.get('reason')
+    )
+    
+    if not user:
+        return jsonify({'error': '用户不存在'}), 404
+    
+    return jsonify({
+        'message': '疫苗禁忌症状态已更新，健康码已自动刷新',
+        'user_id': user.id,
+        'vaccine_contraindication': user.vaccine_contraindication,
+        'contraindication_reason': user.contraindication_reason
+    })
+
 @main.route('/api/material/dashboard')
 def material_dashboard():
     overview = MaterialService.get_dashboard_overview()
