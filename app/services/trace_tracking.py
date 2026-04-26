@@ -63,8 +63,9 @@ class TraceTrackingService:
         if not confirmed_trace:
             return None, '轨迹不存在'
         
-        confirmed_trace.is_confirmed_case = True
-        db.session.commit()
+        if not confirmed_trace.is_confirmed_case:
+            confirmed_trace.is_confirmed_case = True
+            db.session.commit()
         
         search_start = confirmed_trace.start_time - timedelta(days=search_days)
         search_end = confirmed_trace.end_time + timedelta(hours=2)
@@ -77,6 +78,16 @@ class TraceTrackingService:
         
         matches = []
         for trace in potential_traces:
+            existing = TraceMatchRecord.query.filter_by(
+                source_trace_id=confirmed_trace.id,
+                matched_user_id=trace.user_id,
+                matched_trace_id=trace.id
+            ).first()
+            
+            if existing:
+                matches.append(existing)
+                continue
+            
             match_result = TraceTrackingService._check_spacetime_overlap(
                 confirmed_trace, trace
             )
@@ -87,7 +98,7 @@ class TraceTrackingService:
                 if match_record:
                     matches.append(match_record)
                     
-                    if match_record.risk_level in ['high', 'medium']:
+                    if match_record.risk_level in ['high', 'medium'] and not match_record.notification_sent:
                         TraceTrackingService._send_contact_notification(
                             trace.user_id, confirmed_trace, match_record
                         )

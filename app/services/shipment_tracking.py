@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta
 import json
-import random
+import uuid
 from app import db
 from app.models import MaterialShipment, ShipmentTrackingEvent, RestockRequest, Material, Hospital
 
@@ -71,11 +71,26 @@ class ShipmentTrackingService:
     @staticmethod
     def _generate_shipment_number():
         """
-        生成运单号
+        生成唯一运单号
+        格式: FY + 日期(8位) + UUID短码(8位)
+        确保数据库中唯一
         """
         prefix = 'FY' + datetime.now().strftime('%Y%m%d')
-        suffix = str(random.randint(10000, 99999))
-        return prefix + suffix
+        
+        max_attempts = 10
+        for _ in range(max_attempts):
+            short_uuid = uuid.uuid4().hex[:8].upper()
+            shipment_number = prefix + short_uuid
+            
+            existing = MaterialShipment.query.filter_by(
+                shipment_number=shipment_number
+            ).first()
+            
+            if not existing:
+                return shipment_number
+        
+        timestamp = datetime.now().strftime('%H%M%S')
+        return prefix + timestamp + uuid.uuid4().hex[:4].upper()
     
     @staticmethod
     def update_shipment_status(shipment_id, status, location=None, description=None):
